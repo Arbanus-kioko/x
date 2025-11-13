@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SocialX - Feed</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header>
+  <h1>SocialX Feed</h1>
+  <div>
+    <button class="btn" id="notifBtn">
+      Notifications <span id="notifBadge" style="display:none;background:red;color:white;padding:2px 6px;border-radius:50%;font-size:12px;margin-left:5px;">0</span>
+    </button>
+    <button class="btn" id="logoutBtn">Logout</button>
+  </div>
+</header>
+
+<div id="notifications">
+  <h4>Notifications</h4>
+  <div id="notifList"></div>
+</div>
+
+<div class="feed-container">
+  <div class="post-box">
+    <textarea id="postText" placeholder="What's on your mind?" maxlength="280"></textarea>
+    <button id="postBtn">Post</button>
+  </div>
+  <div id="feed"></div>
+</div>
+
+<script>
+const currentUser = localStorage.getItem("currentUser");
+if(!currentUser) window.location.href="index.html";
+
+let posts = JSON.parse(localStorage.getItem("posts")||"[]");
+let notifications = JSON.parse(localStorage.getItem("notifications")||"[]");
+
+const feed = document.getElementById("feed");
+const postBtn = document.getElementById("postBtn");
+const postText = document.getElementById("postText");
+const logoutBtn = document.getElementById("logoutBtn");
+const notifBtn = document.getElementById("notifBtn");
+const notifDiv = document.getElementById("notifications");
+const notifList = document.getElementById("notifList");
+const notifBadge = document.getElementById("notifBadge");
+
+function avatarLetter(name){ return name[0].toUpperCase(); }
+
+function renderPosts(){
+  feed.innerHTML="";
+  posts.slice().reverse().forEach((post,index)=>{
+    const postDiv = document.createElement("div");
+    postDiv.className="post";
+    const timestamp = new Date(post.time).toLocaleString();
+    postDiv.innerHTML = `
+      <div class="post-header">
+        <div class="avatar">${avatarLetter(post.user)}</div>
+        <div>
+          <h3>${post.user}</h3>
+          <div class="timestamp">${timestamp}</div>
+        </div>
+      </div>
+      <p>${post.text}</p>
+      <div class="actions">
+        <button onclick="likePost(${posts.length-1-index})">❤️ ${post.likes}</button>
+      </div>
+      <div class="comments">
+        <h4>Comments:</h4>
+        ${post.comments.map(c=>`<p><strong>${c.user}:</strong> ${c.text}</p>`).join("")}
+        <div class="comment-box">
+          <input type="text" id="comment-${posts.length-1-index}" placeholder="Write a comment...">
+          <button onclick="addComment(${posts.length-1-index})">Send</button>
+        </div>
+      </div>
+    `;
+    feed.appendChild(postDiv);
+  });
+}
+
+postBtn.addEventListener("click",()=>{
+  const text = postText.value.trim();
+  if(!text) return alert("Please write something!");
+  posts.push({user:currentUser,text,likes:0,comments:[],time:Date.now()});
+  localStorage.setItem("posts",JSON.stringify(posts));
+  postText.value="";
+  renderPosts();
+});
+
+window.likePost = index => {
+  posts[index].likes++;
+  localStorage.setItem("posts",JSON.stringify(posts));
+  if(posts[index].user !== currentUser){
+    notifications.push({
+      type:"like", user:currentUser, postOwner:posts[index].user, postTime:posts[index].time
+    });
+    localStorage.setItem("notifications",JSON.stringify(notifications));
+  }
+  renderPosts();
+  updateNotifBadge();
+};
+
+window.addComment = index => {
+  const input = document.getElementById(`comment-${index}`);
+  const text = input.value.trim();
+  if(!text) return;
+  posts[index].comments.push({user:currentUser,text});
+  localStorage.setItem("posts",JSON.stringify(posts));
+  if(posts[index].user !== currentUser){
+    notifications.push({
+      type:"comment", user:currentUser, postOwner:posts[index].user, postTime:posts[index].time
+    });
+    localStorage.setItem("notifications",JSON.stringify(notifications));
+  }
+  renderPosts();
+  updateNotifBadge();
+};
+
+logoutBtn.addEventListener("click",()=>{
+  localStorage.removeItem("currentUser");
+  window.location.href="index.html";
+});
+
+notifBtn.addEventListener("click",()=>{
+  notifDiv.style.display = notifDiv.style.display==="block"?"none":"block";
+  renderNotifications();
+});
+
+function updateNotifBadge(){
+  const userNotifs = notifications.filter(n=>n.postOwner===currentUser);
+  if(userNotifs.length>0){
+    notifBadge.style.display="inline-block";
+    notifBadge.textContent = userNotifs.length;
+  } else notifBadge.style.display="none";
+}
+
+function renderNotifications(){
+  notifList.innerHTML="";
+  const userNotifs = notifications.filter(n=>n.postOwner===currentUser);
+  if(userNotifs.length===0) notifList.innerHTML="<p>No new notifications.</p>";
+  else userNotifs.forEach((n,i)=>{
+    const div=document.createElement("div");
+    div.className="notification";
+    div.innerHTML = `<strong>${n.user}</strong> ${n.type==="like"?"liked":"commented on"} your post`;
+    div.onclick = ()=>{
+      const index = posts.findIndex(p => p.time===n.postTime);
+      if(index!==-1){
+        const postElement = feed.children[posts.length-1-index];
+        postElement.scrollIntoView({behavior:"smooth", block:"center"});
+        if(n.type==="comment"){
+          const input = document.getElementById(`comment-${posts.length-1-index}`);
+          input.focus();
+        }
+      }
+      notifications.splice(notifications.indexOf(n),1);
+      localStorage.setItem("notifications",JSON.stringify(notifications));
+      updateNotifBadge();
+      renderNotifications();
+    };
+    notifList.appendChild(div);
+  });
+  updateNotifBadge();
+}
+
+renderPosts();
+updateNotifBadge();
+</script>
+</body>
+</html>
